@@ -15,8 +15,8 @@ internal sealed class Release {
     internal Version Version;internal string Url,Hash,Name;internal long Size;
 }
 internal static class Updates {
-    internal const string CurrentVersion="0.3.0";
-    const string Latest="https://api.github.com/repos/amedinafp/apple-display-control/releases/latest";
+    internal const string CurrentVersion="0.3.1";
+    const string Latest="https://api.github.com/repos/unreal3r/apple-display-control/releases/latest";
     internal static Release Parse(string json) {
         var data=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(json);
         object draft,pre;if(data.TryGetValue("draft",out draft)&&(bool)draft||data.TryGetValue("prerelease",out pre)&&(bool)pre)throw new Exception("No stable release found.");

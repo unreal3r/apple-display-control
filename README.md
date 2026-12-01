@@ -14,6 +14,8 @@ Open **Apple Display Control.exe**. Choose a display, then adjust brightness or 
 
 The popup opens immediately using the already loaded display state, then refreshes device information in the background. It does not wait for the double-click interval or a new hardware scan. On a double-click the popup switches to the full window.
 
+Version 0.3.1 sizes the popup from its actual scaled controls and fits cards to the available width, avoiding unnecessary scrollbars. Vertical scrolling remains available when the connected displays exceed the available screen height.
+
 ### Display names, order and brightness controls
 
 - **Arrange…** in the full app lets you rename connected displays and move them up/down. Names and order appear in both views and are remembered using Windows' display identity, including while a display is disconnected. Leave a name blank to restore its original name.

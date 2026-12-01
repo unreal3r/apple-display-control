@@ -31,7 +31,7 @@ internal static class Tests {
             Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
             using(var dpiProbe=new Control())dpiProbe.CreateControl();
             Assert(Dpi.PerMonitorV2,"Windows is still stretching a low-resolution, DPI-unaware window");
-            Clicks();KeyboardModes();StableRefresh();SliderInput();Sliders();DisplayOptions();WheelInput();LinkedTargets();Metadata();Arguments();Install();
+            Clicks();KeyboardModes();StableRefresh();PopupFit();SliderInput();Sliders();DisplayOptions();WheelInput();LinkedTargets();Metadata();Arguments();Install();
             if(args.Contains("--online")){var release=System.Threading.Tasks.Task.Run(()=>Updates.Check()).GetAwaiter().GetResult();Assert(release.Version!=null,"Live release lookup failed");string file=System.Threading.Tasks.Task.Run(()=>Updates.Download(release,n=>{})).GetAwaiter().GetResult();Assert(File.Exists(file),"Live update download failed");File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));Console.WriteLine("Live GitHub check, download and verification passed: "+release.Version);}
             Console.WriteLine("Passed "+count+" checks.");return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
@@ -50,6 +50,15 @@ internal static class Tests {
         slider.Enabled=false;slider.AccessibilityObject.Value="80%";Assert(slider.Value==10,"Disabled slider accepted an accessibility change");
     }}
     static void Pump(int ms){var timer=Stopwatch.StartNew();while(timer.ElapsedMilliseconds<ms){Application.DoEvents();Thread.Sleep(10);}}
+    static void PopupFit(){
+        foreach(int count in new[]{0,1,2})using(var popup=new QuickBrightness((id,value)=>{},()=>{})){
+            var displays=Enumerable.Range(0,count).Select(i=>new Hid.Display{Id="fit-"+i,Name="Studio Display XDR",Min=400,Max=60000,Raw=60000}).ToArray();popup.Sync(displays);popup.PreviewMode=true;popup.TopMost=false;popup.Opacity=0;popup.Location=new System.Drawing.Point(-30000,-30000);popup.Show();Pump(80);Assert(popup.Visible,"Popup layout test hid before it could inspect scrollbars");
+            var viewport=All(popup).OfType<FlowLayoutPanel>().Single();Assert(!viewport.HorizontalScroll.Visible&&!viewport.VerticalScroll.Visible,"Unexpected popup scrollbars with "+count+" display(s): viewport="+viewport.ClientSize+", extent="+viewport.DisplayRectangle);
+            popup.Controls.Cast<Control>().Single(c=>c.Dock==DockStyle.Top).Height++;popup.Sync(displays);Pump(40);Assert(!viewport.HorizontalScroll.Visible&&!viewport.VerticalScroll.Visible,"Rounding the header by one pixel caused popup scrollbars");
+            popup.Result("fit-0",100,100,"Example brightness error");Pump(40);Assert(!viewport.HorizontalScroll.Visible&&!viewport.VerticalScroll.Visible,"Error feedback made the popup overflow");popup.Hide();
+            if(count>0){popup.Show();popup.Width-=Theme.Px(popup,18);Pump(40);Assert(!viewport.HorizontalScroll.Visible,"A narrowed viewport produced a horizontal popup scrollbar");popup.Height-=Theme.Px(popup,40);Pump(40);Assert(viewport.VerticalScroll.Visible&&!viewport.HorizontalScroll.Visible,"A short popup must scroll vertically without horizontal overflow");popup.Hide();}
+        }
+    }
     static void DisplayOptions(){
         var a=new Hid.Display{Id="a",Name="Studio Display"};var b=new Hid.Display{Id="b",Name="Studio Display XDR"};var c=new Hid.Display{Id="c",Name="Offline display"};var prefs=new DisplayPreferences();prefs.Apply(new[]{a,b,c});prefs.SetName("a","  Left & <desk>  ");prefs.Reorder(new[]{"b","a"});
         var saved=System.Xml.Linq.XElement.Parse(prefs.ToXml().ToString());var restored=new DisplayPreferences();restored.Read(saved);

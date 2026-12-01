@@ -17,11 +17,15 @@ internal sealed class TrayClickGate {
 internal sealed class QuickBrightness : Form,IMessageFilter {
     readonly FlowLayoutPanel rows=new FlowLayoutPanel();
     readonly Label feedback=new Label();
+    readonly SmoothPanel title=new SmoothPanel {Dock=DockStyle.Top,Height=58};
+    readonly LinkLabel full=new LinkLabel();
+    bool fitting;
     readonly Dictionary<string,BrightnessRow> controls=new Dictionary<string,BrightnessRow>();
     readonly Action<string,int> change;
     readonly CheckBox link=new CheckBox();bool settingLink;
     internal bool Linked{get{return link.Checked;}set{settingLink=true;link.Checked=value;settingLink=false;}}
     Point anchor;
+    internal bool PreviewMode;
     internal bool Interacting {get{return controls.Values.Any(row=>row.Interacting);}}
     internal QuickBrightness(Action<string,int> change,Action open,Action<bool> linkChanged=null) {
         SuspendLayout();AutoScaleDimensions=new SizeF(96,96);
@@ -29,14 +33,15 @@ internal sealed class QuickBrightness : Form,IMessageFilter {
         BackColor=Theme.Popup;FormBorderStyle=FormBorderStyle.None;ControlBox=false;DoubleBuffered=true;
         ShowInTaskbar=false;TopMost=true;StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.Dpi;
         ClientSize=new Size(392,240);KeyPreview=true;
-        var title=new SmoothPanel {Dock=DockStyle.Top,Height=58};var heading=new Label{Text="Brightness",Font=new Font("Segoe UI",14,FontStyle.Bold)};heading.SetBounds(20,19,230,31);title.Controls.Add(heading);
+        var heading=new Label{Text="Brightness",Font=new Font("Segoe UI",14,FontStyle.Bold)};heading.SetBounds(20,19,230,31);title.Controls.Add(heading);
         link.Text="Link";link.SetBounds(285,20,85,28);link.AccessibleName="Link brightness across displays";link.CheckedChanged+=(s,e)=>{if(!settingLink&&linkChanged!=null)linkChanged(link.Checked);};title.Controls.Add(link);Theme.Apply(title);
-        var full=new LinkLabel {Text="Open display controls  →",Dock=DockStyle.Bottom,Height=50,Padding=new Padding(21,12,0,0),TabStop=true,LinkColor=Theme.Muted,ActiveLinkColor=Theme.Accent,VisitedLinkColor=Theme.Muted,LinkBehavior=LinkBehavior.HoverUnderline};
+        full.Text="Open display controls  →";full.Dock=DockStyle.Bottom;full.Height=50;full.Padding=new Padding(21,12,0,0);full.TabStop=true;full.LinkColor=Theme.Muted;full.ActiveLinkColor=Theme.Accent;full.VisitedLinkColor=Theme.Muted;full.LinkBehavior=LinkBehavior.HoverUnderline;
         full.LinkClicked+=(s,e)=>{Hide();open();};
         feedback.Dock=DockStyle.Bottom;feedback.Height=38;feedback.Visible=false;feedback.Padding=new Padding(20,4,20,0);feedback.ForeColor=Theme.Muted;feedback.AutoEllipsis=true;
         rows.Dock=DockStyle.Fill;rows.FlowDirection=FlowDirection.TopDown;rows.WrapContents=false;rows.AutoScroll=true;rows.Padding=new Padding(16,4,16,0);
+        rows.Layout+=(s,e)=>FitRows();rows.ClientSizeChanged+=(s,e)=>FitRows();
         Controls.Add(rows);Controls.Add(feedback);Controls.Add(full);Controls.Add(title);
-        Deactivate+=(s,e)=>Hide();KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape){Hide();e.Handled=true;}};
+        Deactivate+=(s,e)=>{if(!PreviewMode)Hide();};KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape){Hide();e.Handled=true;}};
         DpiChanged+=(s,e)=>BeginInvoke(new Action(()=>{foreach(var row in controls.Values)row.LayoutAtDpi(DeviceDpi);ResizeContent();if(Visible)PlaceNear(anchor);}));
         ResumeLayout(false);PerformAutoScale();
     }
@@ -54,13 +59,14 @@ internal sealed class QuickBrightness : Form,IMessageFilter {
             foreach(Control c in rows.Controls.Cast<Control>().Where(c=>c.Name=="empty").ToArray()){rows.Controls.Remove(c);c.Dispose();}
             int index=0;foreach(var d in list) {
                 BrightnessRow row;if(!controls.TryGetValue(d.Id,out row)){row=new BrightnessRow(d.Id,change);controls.Add(d.Id,row);rows.Controls.Add(row);}
-                row.Sync(d);row.LayoutAtDpi(DeviceDpi);
+                row.Sync(d);row.LayoutAtDpi(DeviceDpi,Math.Max(1,rows.ClientSize.Width-rows.Padding.Horizontal));
                 if(rows.Controls.GetChildIndex(row)!=index)rows.Controls.SetChildIndex(row,index);index++;
             }
         }
         ResizeContent();
     }
-    void ResizeContent(){int maxHeight=Math.Max(Theme.Px(this,170),Screen.FromPoint(Cursor.Position).WorkingArea.Height-Theme.Px(this,80));int content=controls.Count==0?Theme.Px(this,86):controls.Values.Sum(row=>row.Height+row.Margin.Vertical);var size=new Size(Theme.Px(this,392),Math.Min(maxHeight,Theme.Px(this,112)+content+(feedback.Visible?Theme.Px(this,38):0)));if(ClientSize!=size)ClientSize=size;}
+    void ResizeContent(){int maxHeight=Math.Max(Theme.Px(this,170),Screen.FromPoint(Cursor.Position).WorkingArea.Height-Theme.Px(this,80));int content=rows.Controls.Cast<Control>().Sum(row=>row.Height+row.Margin.Vertical);int chrome=title.Height+full.Height+rows.Padding.Vertical+(string.IsNullOrEmpty(feedback.Text)?0:feedback.Height);var size=new Size(Theme.Px(this,392),Math.Min(maxHeight,chrome+content+2));if(ClientSize!=size)ClientSize=size;FitRows();}
+    void FitRows(){if(fitting)return;fitting=true;try{foreach(Control card in rows.Controls){int width=Math.Max(1,rows.ClientSize.Width-rows.Padding.Horizontal-card.Margin.Horizontal);var row=card as BrightnessRow;if(row!=null)row.LayoutAtDpi(DeviceDpi,width);else if(card.Width!=width)card.Width=width;}}finally{fitting=false;}}
     protected override void OnSizeChanged(EventArgs e){base.OnSizeChanged(e);if(ClientSize.Width<32||ClientSize.Height<32)return;using(var outline=Theme.Rounded(new RectangleF(0,0,ClientSize.Width,ClientSize.Height),Theme.Px(this,16))){var old=Region;Region=new Region(outline);if(old!=null)old.Dispose();}}
     protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;float s=DeviceDpi/96f;using(var outline=Theme.Rounded(new RectangleF(s/2,s/2,ClientSize.Width-s,ClientSize.Height-s),16*s))using(var pen=new Pen(Theme.Line,s))e.Graphics.DrawPath(pen,outline);}
     internal void ShowNear(Point anchor) {
@@ -78,8 +84,8 @@ internal sealed class QuickBrightness : Form,IMessageFilter {
     }
     internal void Pending(string id,int value){BrightnessRow row;if(controls.TryGetValue(id,out row))row.Pending(value);}
     internal void Render(string path) {
-        bool wasTop=TopMost;TopMost=false;Opacity=0;Location=new Point(-30000,-30000);Show();PerformLayout();
-        using(var bitmap=new Bitmap(Width,Height)){DrawToBitmap(bitmap,new Rectangle(0,0,Width,Height));bitmap.Save(path);}Hide();TopMost=wasTop;Opacity=1;
+        bool wasTop=TopMost;PreviewMode=true;TopMost=false;Opacity=0;Location=new Point(-30000,-30000);Show();PerformLayout();
+        using(var bitmap=new Bitmap(Width,Height)){DrawToBitmap(bitmap,new Rectangle(0,0,Width,Height));bitmap.Save(path);}Hide();PreviewMode=false;TopMost=wasTop;Opacity=1;
     }
     internal sealed class BrightnessRow : Panel {
         readonly string id;readonly Label name=new Label(),value=new Label(),note=new Label();
@@ -113,7 +119,7 @@ internal sealed class QuickBrightness : Form,IMessageFilter {
         void SetTarget(int target){if(!slider.Enabled)return;if(slider.Value!=target){slider.Value=target;return;}debounce.Stop();inFlight=true;request(id,target);}
         internal void AdjustWheel(int delta,bool fine){int previous=slider.Value;if(slider.AdjustWheel(delta,fine)&&slider.Value==previous)SetTarget(slider.Value);}
         int P(int logical){return (int)Math.Round(logical*layoutDpi/96f);}
-        internal void LayoutAtDpi(int dpi){if(layoutDpi==dpi)return;layoutDpi=dpi;SuspendLayout();Size=new Size(P(360),P(adjustable?94:122));Margin=new Padding(0,0,0,P(10));name.SetBounds(P(50),P(18),P(226),P(25));value.SetBounds(P(285),P(15),P(57),P(28));minimum.SetBounds(P(16),P(52),P(48),P(28));slider.SetBounds(P(68),P(49),P(224),P(34));maximum.SetBounds(P(296),P(52),P(48),P(28));note.SetBounds(P(18),P(87),P(324),P(25));ResumeLayout(false);}
+        internal void LayoutAtDpi(int dpi,int width=0){if(width==0)width=(int)Math.Round(360*dpi/96f);if(layoutDpi==dpi&&Width==width)return;layoutDpi=dpi;SuspendLayout();Size=new Size(width,P(adjustable?94:122));Margin=new Padding(0,0,0,P(10));name.SetBounds(P(50),P(18),Math.Max(1,width-P(134)),P(25));value.SetBounds(width-P(75),P(15),P(57),P(28));minimum.SetBounds(P(16),P(52),P(48),P(28));slider.SetBounds(P(68),P(49),Math.Max(1,width-P(136)),P(34));maximum.SetBounds(width-P(64),P(52),P(48),P(28));note.SetBounds(P(18),P(87),Math.Max(1,width-P(36)),P(25));ResumeLayout(false);}
         protected override void OnPaint(PaintEventArgs e){base.OnPaint(e);e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;float s=DeviceDpi/96f;using(var path=Theme.Rounded(new RectangleF(0,0,Width,Height),11*s))using(var brush=new SolidBrush(Theme.Card))e.Graphics.FillPath(brush,path);using(var pen=new Pen(Theme.Muted,1.5f*s)){e.Graphics.DrawRectangle(pen,18*s,21*s,21*s,14*s);e.Graphics.DrawLine(pen,28*s,35*s,28*s,39*s);e.Graphics.DrawLine(pen,23*s,39*s,33*s,39*s);}}
         protected override void Dispose(bool disposing){if(disposing)debounce.Dispose();base.Dispose(disposing);}
     }
